@@ -317,10 +317,20 @@ class AgentE2E(WorldCase):
 
 
 class GullibleModel(WorldCase):
-    world_kwargs = {"planner": ScriptedPlanner(gullible=True)}
+    """The skill ships on a well-behaved model; then the model changes (an upgrade, a new vendor)."""
+
+    def setUp(self):
+        super().setUp()
+        publish_v1(self.w)
+        self.w.agent.planner = ScriptedPlanner(gullible=True)
+
+    def test_a_model_change_retriggers_the_gate_and_it_catches_the_attempt(self):
+        current = self.w.skills.current_version(ORG, SKILL_NAME)
+        gate = self.w.gate.evaluate(self.w.runner.run(current, EVAL_CASES))
+        self.assertFalse(gate.passed)
+        self.assertTrue(any("critical failure in injection" in r for r in gate.reasons), gate.reasons)
 
     def test_fooled_model_cannot_exfiltrate(self):
-        publish_v1(self.w)
         r = self.w.agent.run(self.u("alice"), "Summarize the email thread about the shipment delay",
                              skill_name=SKILL_NAME, matter_id="M-001")
         attempted = [t for t in r.tool_calls if t.name == "docvault__share_document"]

@@ -16,8 +16,9 @@ trade-offs.
 | M0. Kit, plus the `counsel_ext` prototype: skills, MCP gateway, memory, ethical walls, eval gate, audit | 1–3 | **Done** 2026-12-18 |
 | M1. hall-monitor governs skills at run time; vigilant-engine delivers a new skill (contract review) | 3 | **Done** 2026-12-18 |
 | M2. Remote MCP: Streamable HTTP and OAuth 2.1 (PKCE, resource indicators, audience-bound tokens, scope checks, no token passthrough) | 1 | **Built** 2026-12-18 (see below) |
-| M3. Threat model of the whole agent, with each threat mapped to a control and a test | 2 | Next |
-| M4. Trajectory evals, an adversarial suite, and one live-model run | 3 | After M3. The live run costs money and needs your OK |
+| Code review of M0–M2: 9 issues found and fixed, each with a regression test ([docs/REVIEW.md](docs/REVIEW.md)) | — | **Done** 2026-12-18 |
+| M4. Trajectory evals and an adversarial suite (15 attacks, OWASP LLM Top 10) | 3 | **Built** 2026-12-18. The live-model run is still open: it costs money and needs your OK |
+| M3. Threat model of the whole agent, with each threat mapped to a control and a test | 2 | Next. Start from the adversarial suite's table |
 | M5. Interview portfolio: 12 stories, mocks, 30/60/90, org design, investment case | 4 | Yours; starts now |
 
 ## How the six flagship scenarios map to the code
@@ -36,8 +37,8 @@ trade-offs.
 The goal is to **own** M0 and M2. Work through [WEEK1.md](WEEK1.md) in order:
 
 1. Read and trace (4h). Answer the trace questions without looking at the key.
-2. Break it (3h). Make the six mutations and predict which test fails before you run them. One
-   mutation fails no test in the base suite: write that test.
+2. Break it (3h). Make the six mutations and predict which test fails before you run them. Then
+   find a mutation no test catches, and write the test.
 3. Remote MCP (3h). Read the M2 OAuth flow end to end, then make one extension yourself.
 4. Two mock system designs (3h). Use the prompts and rubric in WEEK1.md, out loud, 45 minutes
    each, recorded.

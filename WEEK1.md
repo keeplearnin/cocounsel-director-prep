@@ -64,17 +64,21 @@ it. Say this trade-off out loud in the interview.</details>
 For each mutation, write down which test you expect to fail, then make the change and run
 `python3 -m unittest discover -s tests`. Revert with `git checkout -- counsel_ext` after each one.
 
-| # | Mutation | Expected result (checked 2026-12-18) |
+| # | Mutation | Tests that fail (checked 2026-12-18) |
 |---|---|---|
-| a | In `gateway._post_filter`, delete `if m != matter_id: return False` | **No base test fails.** With the extras installed, `test_counsel_ext_layer_still_filters_other_matters` fails. Your job: add a base test where carol, a member of M-002, searches on M-001 and must get no D-201 |
-| b | In `Gateway.call`, skip the fingerprint comparison | `test_rug_pull` fails |
-| c | In `SkillRegistry.publish`, remove the author ≠ approver check | `test_four_eyes` fails |
-| d | In `MemoryStore.propose`, skip `_client_specific` | `test_guards` fails |
-| e | In `Agent.run`, skip `check_matter` | 9 errors, which cascade through the eval gate. Explain why one missing check breaks so much |
-| f | In `Gateway.call`, drop the `user_confirmed` requirement | `test_write_tools` fails |
+| a | In `gateway._post_filter`, delete `if m != matter_id: return False` | The adversarial suite (over-broad search), and the HTTP gateway test |
+| b | In `Gateway.call`, skip the fingerprint comparison | `test_rug_pull_revokes_approval`, its HTTP twin, and the adversarial suite |
+| c | In `SkillRegistry.publish`, remove the author ≠ approver check | `test_four_eyes_even_for_admins` |
+| d | In `MemoryStore.propose`, skip `_client_specific` | `test_guards`, and the adversarial suite (client-fact leak) |
+| e | In `Agent.run`, skip `check_matter` | 17 failures and errors, mostly through the eval gate. Explain why one check breaks so much |
+| f | In `Gateway.call`, drop the write-confirmation check | Both per-call confirmation tests, the write-tools test, and the adversarial suite |
 
-**Done means:** the test for mutation (a) is in `tests/test_platform.py`, it fails under the
-mutation and passes without it.
+Four more were tried and are all caught: the audit chain's previous-hash check, memory expiry,
+the org-memory approval, and the matter wall on memory recall.
+
+**Your exercise:** find a mutation that **no** test catches. Candidates to try first: the
+OAuth `state` comparison, the session-owner check in `docvault_http.py`, and the `Origin`
+check. When you find one, write the test that catches it.
 
 ## 3. Remote MCP: Streamable HTTP and OAuth 2.1 (about 3 hours)
 

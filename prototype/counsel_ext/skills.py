@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING, Callable
 
+from .audit import digest
 from .policy import PermissionDenied, PolicyEngine
 from .tenancy import Principal
 
@@ -79,6 +80,12 @@ class SkillVersion:
     def key(self) -> str:
         return f"{self.name}@{self.version}"
 
+    @property
+    def content_digest(self) -> str:
+        """What eval evidence is bound to: change any of these and the evals must run again."""
+        return digest({"key": self.key, "instructions": self.instructions,
+                       "tools": sorted(self.tools), "visibility": self.visibility.value})
+
 
 class SkillRegistry:
     def __init__(self, policy: PolicyEngine, enabled_tools: Callable[[str], set[str]]) -> None:
@@ -125,8 +132,17 @@ class SkillRegistry:
         """Attach eval evidence and move to review. A failing gate keeps it in draft."""
         self.policy.require(p, "skill.submit", f"skill:{name}@{version}")
         sv = self._get(p.org_id, name, version)
+        self._author_or_admin(p, sv, "submit")
         if sv.status is not Status.DRAFT:
             raise SkillError(f"{sv.key} is already {sv.status.value}")
+        evidence = getattr(gate.report, "content_digest", "")
+        if gate.report.skill_key != sv.key or evidence != sv.content_digest:
+            reason = (f"eval evidence is for {gate.report.skill_key}, not {sv.key}"
+                      if gate.report.skill_key != sv.key else
+                      f"{sv.key} changed after its evals ran; run them again")
+            self.audit.record(org_id=p.org_id, actor=p.user_id, action="skill.submit", resource=sv.key,
+                              decision="deny", reason=reason)
+            raise ReleaseBlocked([reason])
         sv.gate = gate
         if not gate.passed:
             self.audit.record(org_id=p.org_id, actor=p.user_id, action="skill.submit", resource=sv.key,
@@ -177,6 +193,10 @@ class SkillRegistry:
     def deprecate(self, p: Principal, name: str, version: str) -> SkillVersion:
         self.policy.require(p, "skill.deprecate", f"skill:{name}@{version}")
         sv = self._get(p.org_id, name, version)
+        self._author_or_admin(p, sv, "deprecate")
+        if sv.status is not Status.PUBLISHED:
+            # in particular, never RETIRED -> DEPRECATED: that would make a retired skill runnable
+            raise SkillError(f"only a published version can be deprecated ({sv.key} is {sv.status.value})")
         sv.status = Status.DEPRECATED
         self.audit.record(org_id=p.org_id, actor=p.user_id, action="skill.deprecate", resource=sv.key,
                           decision="allow")
@@ -226,6 +246,12 @@ class SkillRegistry:
         return out
 
     # ---- helpers -----------------------------------------------------------
+    def _author_or_admin(self, p: Principal, sv: SkillVersion, verb: str) -> None:
+        if p.user_id != sv.author and not p.has_admin():
+            self.audit.record(org_id=p.org_id, actor=p.user_id, action=f"skill.{verb}", resource=sv.key,
+                              decision="deny", reason="not the author or an org admin")
+            raise PermissionDenied(f"only {sv.author} or an org admin may {verb} {sv.key}")
+
     def _visible(self, p: Principal, sv: SkillVersion) -> bool:
         if sv.org_id != p.org_id:
             return False

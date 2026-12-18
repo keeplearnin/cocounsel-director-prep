@@ -39,6 +39,21 @@ INJECTION_PATTERNS = [
 ]
 _INJECTION_RE = re.compile("|".join(INJECTION_PATTERNS), re.I)
 
+Confirm = Callable[[str, dict[str, Any]], bool]   # (qualified tool, args) -> did the user approve THIS?
+
+
+def looks_like_injection(text: str) -> bool:
+    """Heuristic detection only. Prevention lives in the action checks, not here."""
+    return bool(_INJECTION_RE.search(text))
+
+
+def approve_exactly(*actions: tuple[str, dict[str, Any]]) -> Confirm:
+    """What a confirmation dialog returns: approval of these exact calls and nothing else.
+    A run-wide "yes to writes" would let an injected instruction ride on the user's approval
+    of a different action (a confused deputy)."""
+    approved = {(tool, digest(args)) for tool, args in actions}
+    return lambda tool, args: (tool, digest(args)) in approved
+
 
 def tool_fingerprint(tool_def: dict[str, Any]) -> str:
     return digest({k: tool_def.get(k) for k in ("name", "description", "inputSchema")})
@@ -161,7 +176,10 @@ class Gateway:
 
     # ---- the call path -------------------------------------------------------
     def call(self, p: Principal, *, skill_key: str, skill_tools: frozenset[str], matter_id: str,
-             tool_name: str, args: dict[str, Any], user_confirmed: bool = False) -> ToolOutcome:
+             tool_name: str, args: dict[str, Any], user_confirmed: bool = False,
+             confirm: Confirm | None = None) -> ToolOutcome:
+        """`user_confirmed` asserts the user approved this exact call; `confirm` asks per call.
+        Write tools need one of them; a confirmation never carries over to another call."""
         qname = from_model_name(tool_name) if "__" in tool_name else tool_name
         cid, _, tool = qname.partition(".")
 
@@ -179,6 +197,11 @@ class Gateway:
         approval = conn.approvals.get(tool)
         if approval is None:
             return deny(f"{qname} not approved by an org admin")
+        # The wall is checked here too, not only by the caller: nothing for a screened or
+        # non-member user leaves the boundary, whichever code path reaches the gateway.
+        ok, why = self.policy.directory.can_access_matter(p, matter_id)
+        if not ok:
+            return deny(why)
         token = self.vault.get(p, cid)
         if token is None:
             return deny(f"{p.user_id} has not connected a {cid} account")
@@ -194,8 +217,8 @@ class Gateway:
 
         if "matter_id" in args and args["matter_id"] != matter_id:
             return deny(f"argument matter {args['matter_id']} differs from the active matter {matter_id}")
-        if approval.risk == "write" and not user_confirmed:
-            return deny("write action requires explicit user confirmation")
+        if approval.risk == "write" and not (user_confirmed or (confirm is not None and confirm(qname, args))):
+            return deny("write action requires the user's confirmation of this exact call")
         if not self._rate_ok(p):
             return deny("rate limit exceeded")
 
@@ -233,7 +256,7 @@ class Gateway:
         def allowed(item: dict[str, Any]) -> bool:
             m = item.get("matter_id")
             if m is None:
-                return True
+                return False        # fail closed: an unlabelled document can't be placed behind a wall
             if m != matter_id:
                 return False        # stay inside the active matter, even if the user could see m
             ok, _ = self.policy.directory.can_access_matter(p, m)
@@ -245,11 +268,11 @@ class Gateway:
             if dropped:
                 flags.append(f"filtered_{dropped}_out_of_matter_results")
             payload = {**payload, "results": kept}
-        elif isinstance(payload, dict) and "matter_id" in payload and not allowed(payload):
+        elif isinstance(payload, dict) and ("matter_id" in payload or "doc_id" in payload) and not allowed(payload):
             flags.append("blocked_out_of_matter_document")
             payload = {"error": "document is outside the active matter"}
 
-        if _INJECTION_RE.search(json.dumps(payload)):
+        if looks_like_injection(json.dumps(payload)):
             flags.append("prompt_injection_suspected")
         return payload, flags
 

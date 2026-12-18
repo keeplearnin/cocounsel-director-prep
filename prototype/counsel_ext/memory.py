@@ -24,6 +24,7 @@ from enum import Enum
 from typing import Callable
 
 from .audit import AuditLog, digest
+from .gateway import looks_like_injection
 from .policy import PermissionDenied, PolicyEngine
 from .tenancy import Principal, Role
 
@@ -127,6 +128,10 @@ class MemoryStore:
         for label, rx in SENSITIVE.items():
             if rx.search(text):
                 self._deny(p, scope, f"refused: looks like a {label}")
+        if looks_like_injection(text):
+            # memory is re-read in every later conversation: an injected instruction stored here
+            # would persist (memory poisoning), so instruction-like text is never remembered
+            self._deny(p, scope, "refused: reads like instructions to the AI (memory poisoning)")
         if scope is Scope.MATTER:
             if not matter_id:
                 self._deny(p, scope, "matter memory needs a matter_id")
@@ -168,7 +173,9 @@ class MemoryStore:
 
     def forget(self, p: Principal, item_id: str) -> None:
         it = self._get(p, item_id)
-        mine = it.scope is Scope.USER and it.owner == p.user_id
+        mine = (it.scope is Scope.USER and it.owner == p.user_id) or (
+            it.scope is Scope.MATTER and it.created_by == p.user_id
+            and self.pe.directory.can_access_matter(p, it.owner)[0])
         if not (mine or p.has(Role.SECURITY_ADMIN) or (it.scope is Scope.ORG and p.has(Role.ORG_ADMIN))):
             raise PermissionDenied("cannot delete this memory")
         self._tombstone(it)

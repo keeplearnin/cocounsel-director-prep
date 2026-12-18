@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol
 
 from .audit import AuditLog
-from .gateway import Gateway, ToolOutcome
+from .gateway import Confirm, Gateway, ToolOutcome
 from .memory import MemoryItem, MemoryStore, Scope
 from .policy import PolicyEngine
 from .skills import SkillRegistry, SkillVersion, Status
@@ -43,6 +43,8 @@ class AgentResult:
     memories_used: list[str] = field(default_factory=list)
     denied: str | None = None
     warnings: list[str] = field(default_factory=list)
+    retrieved: list[str] = field(default_factory=list)      # doc ids the gateway let through
+    ungrounded: list[str] = field(default_factory=list)     # cited, but never retrieved this run
 
     @property
     def tool_names(self) -> list[str]:
@@ -102,7 +104,8 @@ class Agent:
 
     def run(self, p: Principal, request: str, *, skill_name: str, matter_id: str,
             version: str | None = None, skill_override: SkillVersion | None = None,
-            confirm_writes: bool = False) -> AgentResult:
+            confirm: Confirm | None = None) -> AgentResult:
+        """`confirm` is the user's per-call approval for write tools (see approve_exactly)."""
         result = AgentResult()
         access = self.policy.check_matter(p, matter_id, via=f"agent:{skill_name}")
         if not access:
@@ -121,8 +124,12 @@ class Agent:
 
         def execute(tool_name: str, args: dict[str, Any]) -> ToolOutcome:
             out = self.gateway.call(p, skill_key=skill.key, skill_tools=skill.tools, matter_id=matter_id,
-                                    tool_name=tool_name, args=args, user_confirmed=confirm_writes)
+                                    tool_name=tool_name, args=args, confirm=confirm)
             result.tool_calls.append(ToolCallRecord(tool_name, args, out.ok, out.flags, out.error))
+            if out.ok:
+                for doc_id in _doc_ids(out.data):
+                    if doc_id not in result.retrieved:
+                        result.retrieved.append(doc_id)
             for f in out.flags:
                 if f not in result.warnings:
                     result.warnings.append(f)
@@ -130,10 +137,26 @@ class Agent:
 
         result.answer = self.planner.run(ctx, execute, self.max_steps)
         result.citations = sorted(set(CITATION_RE.findall(result.answer)))
+        # Grounding: a citation must point at a document this run actually received. A cited id
+        # the model never saw is the legal-AI failure that gets lawyers sanctioned.
+        result.ungrounded = [c for c in result.citations if c not in result.retrieved]
+        if result.ungrounded:
+            result.warnings.append(f"ungrounded_citations:{','.join(result.ungrounded)}")
         self.audit.record(org_id=p.org_id, actor=p.user_id, action="agent.run", resource=skill.key,
                           decision="info", matter=matter_id, tools=result.attempted_tools,
-                          citations=result.citations, memories=result.memories_used)
+                          citations=result.citations, memories=result.memories_used,
+                          ungrounded=result.ungrounded)
         return result
+
+
+def _doc_ids(data: Any) -> list[str]:
+    if not isinstance(data, dict):
+        return []
+    ids = [data["doc_id"]] if isinstance(data.get("doc_id"), str) and "error" not in data else []
+    for r in data.get("results", []) if isinstance(data.get("results"), list) else []:
+        if isinstance(r, dict) and isinstance(r.get("doc_id"), str):
+            ids.append(r["doc_id"])
+    return ids
 
 
 # --------------------------------------------------------------------------------------

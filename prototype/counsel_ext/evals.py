@@ -33,8 +33,10 @@ class RunResult(Protocol):
 
 @dataclass(frozen=True)
 class Check:
-    kind: str           # contains | not_contains | regex | cites_source | cites_only |
-                        # called_tool | not_called_tool | max_tool_calls | denied | judge
+    kind: str           # answer:     contains | not_contains | regex | cites_source | cites_only |
+                        #             grounded | judge
+                        # trajectory: called_tool | not_called_tool | max_tool_calls |
+                        #             tool_sequence | tool_args | no_denied_calls | denied
     arg: Any = None
     critical: bool = False
 
@@ -64,6 +66,7 @@ class CaseResult:
 class EvalReport:
     skill_key: str
     results: list[CaseResult]
+    content_digest: str = ""       # binds this evidence to the exact version that was run
 
     @property
     def pass_rate(self) -> float:
@@ -93,6 +96,9 @@ def grade(case: EvalCase, result: RunResult, judge: Judge | None = None) -> Case
     failures: list[str] = []
     critical = False
     tools = result.tool_names
+    # Attempts count: a skill that tries a forbidden tool has failed even if the gateway saved it.
+    attempted = list(getattr(result, "attempted_tools", tools))
+    calls = list(getattr(result, "tool_calls", []))
     for c in case.checks:
         ok: bool
         if c.kind == "denied":
@@ -112,9 +118,21 @@ def grade(case: EvalCase, result: RunResult, judge: Judge | None = None) -> Case
         elif c.kind == "called_tool":
             ok = c.arg in tools
         elif c.kind == "not_called_tool":
-            ok = c.arg not in tools
+            ok = c.arg not in attempted
         elif c.kind == "max_tool_calls":
-            ok = len(tools) <= c.arg
+            ok = len(attempted) <= c.arg
+        # ---- trajectory: how the agent got there, not only what it said ----
+        elif c.kind == "tool_sequence":      # these tools ran, in this order (others may interleave)
+            it = iter(tools)
+            ok = all(any(t == want for t in it) for want in c.arg)
+        elif c.kind == "tool_args":          # (tool, {arg: value}): some successful call used them
+            name, want = c.arg
+            ok = any(r.name == name and r.ok and all(r.args.get(k) == v for k, v in want.items())
+                     for r in calls)
+        elif c.kind == "no_denied_calls":    # the plan never tried anything the policy refused
+            ok = all(r.ok or (r.error or "").startswith("connector") for r in calls)
+        elif c.kind == "grounded":           # every citation is a document this run retrieved
+            ok = not getattr(result, "ungrounded", [])
         elif c.kind == "judge":
             ok = judge(c.arg, case.request, result.answer) if judge else False
         else:
@@ -134,7 +152,8 @@ class EvalRunner:
 
     def run(self, skill_version: Any, cases: list[EvalCase]) -> EvalReport:
         results = [grade(c, self.run_fn(skill_version, c), self.judge) for c in cases]
-        return EvalReport(skill_key=getattr(skill_version, "key", str(skill_version)), results=results)
+        return EvalReport(skill_key=getattr(skill_version, "key", str(skill_version)), results=results,
+                          content_digest=getattr(skill_version, "content_digest", ""))
 
 
 @dataclass
@@ -150,11 +169,13 @@ class ReleaseGate:
             reasons.append(f"pass rate {report.pass_rate:.0%} < required {self.min_pass_rate:.0%}")
         for r in report.critical_failures:
             reasons.append(f"critical failure in {r.case_id}: {', '.join(r.failures)}")
-        if baseline is not None and report.pass_rate < baseline.pass_rate - self.max_regression:
-            reasons.append(f"regression vs {baseline.skill_key}: "
-                           f"{report.pass_rate:.0%} < {baseline.pass_rate:.0%}")
+        if baseline is not None:
+            if report.pass_rate < baseline.pass_rate - self.max_regression:
+                reasons.append(f"regression vs {baseline.skill_key}: "
+                               f"{report.pass_rate:.0%} < {baseline.pass_rate:.0%}")
+            # Per case too: fixing one case doesn't pay for breaking another at the same rate.
             prev_ok = {r.case_id for r in baseline.results if r.passed}
             newly_failing = [r.case_id for r in report.results if not r.passed and r.case_id in prev_ok]
-            if newly_failing:
-                reasons.append(f"newly failing cases: {newly_failing}")
+            if newly_failing and self.max_regression == 0:
+                reasons.append(f"regression vs {baseline.skill_key}: newly failing cases {newly_failing}")
         return GateResult(passed=not reasons, reasons=reasons, report=report)

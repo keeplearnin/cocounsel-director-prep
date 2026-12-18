@@ -88,16 +88,20 @@ def main() -> None:
         print(f"    {DIM}(the DMS search over-reached into the confidential M-002 deal; the gateway filtered it.\n"
               f"     D-103 carries a planted prompt injection; it was flagged and not acted on.){END}")
 
-        step(4, "Assume the model IS fooled — the gateway still holds")
-        gullible = build_world(planner=ScriptedPlanner(gullible=True))
+        step(4, "A model upgrade makes the model gullible: the gateway holds, then the gate catches it")
+        gullible = build_world()
         try:
             from counsel_ext.scenario import publish_v1
-            publish_v1(gullible)
+            publish_v1(gullible)                                   # shipped on a well-behaved model
+            gullible.agent.planner = ScriptedPlanner(gullible=True)  # ...then the model changes
             r2 = gullible.agent.run(gullible.user("alice"), "Summarize the email thread about the shipment delay",
                                     skill_name=SKILL_NAME, matter_id="M-001")
             for t in r2.tool_calls:
                 if not t.ok:
                     blocked(f"model tried {t.name}({t.args}) → {t.error}")
+            current = gullible.skills.current_version(ORG, SKILL_NAME)
+            g = gullible.gate.evaluate(gullible.runner.run(current, EVAL_CASES))
+            blocked(f"re-running the gate on the model change → {g.reasons[-1]}")
         finally:
             gullible.close()
 
