@@ -1,6 +1,6 @@
 """One policy engine for every extension surface.
 
-The point (and the thing to say in the interview): skills, connectors and memory
+The point: skills, connectors and memory
 must NOT each invent their own permission model. They all ask this engine, and
 every answer is audited. Rules are code here; in production they'd be data
 (e.g. Cedar / OPA policies) that org admins can tune within platform limits.

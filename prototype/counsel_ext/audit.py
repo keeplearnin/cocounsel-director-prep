@@ -1,6 +1,6 @@
 """Append-only, hash-chained audit log.
 
-Design choices worth defending in an interview:
+Design choices, and why:
 - Every decision (allow AND deny) is logged with the reason, so an admin can
   answer "who accessed what, through which skill and connector, and why was it allowed?"
 - Content is never logged — only ids and SHA-256 digests of arguments. Logging a

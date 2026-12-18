@@ -55,7 +55,7 @@
 <text x="165.0" y="756.0" font-size="11" font-weight="400" fill="#475569" text-anchor="middle">fast-forward, evidence chain</text>
 <rect x="325" y="165" width="700" height="640" rx="12" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
 <text x="341" y="191" font-size="15" font-weight="700" fill="#1d4ed8" text-anchor="start">counsel_ext platform</text>
-<text x="1009" y="191" font-size="12" font-weight="400" fill="#475569" text-anchor="end">the layer this role owns</text>
+<text x="1009" y="191" font-size="12" font-weight="400" fill="#475569" text-anchor="end">the extensibility layer</text>
 <rect x="343" y="205" width="664" height="92" rx="10" fill="#f5f3ff" stroke="#6d28d9" stroke-width="1.5"/>
 <text x="359" y="228" font-size="14" font-weight="700" fill="#6d28d9" text-anchor="start">Run-time governance: hall-monitor</text>
 <text x="991" y="228" font-size="12" font-weight="400" fill="#475569" text-anchor="end">checked before every model round</text>
