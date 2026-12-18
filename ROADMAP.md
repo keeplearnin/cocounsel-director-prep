@@ -1,7 +1,8 @@
 # Prep roadmap: CoCounsel Legal, Director of Software Engineering
 
-Last updated 2026-12-18. HR screen is Monday 2026-12-21. Revisit this plan after that call: the
-recruiter may say what the next rounds test, and the weeks below should follow that.
+Last updated 2026-12-18 (functional and technical roadmaps added). HR screen is Monday
+2026-12-21. Revisit this plan after that call: the recruiter may say what the next rounds test,
+and the weeks below should follow that.
 
 ## Where things stand
 
@@ -20,8 +21,51 @@ trade-offs.
 | M4. Trajectory evals and an adversarial suite (17 attacks, OWASP LLM Top 10) | 3 | **Built** 2026-12-18. The live-model run is still open: it costs money and needs your OK |
 | Showcase: interactive console, claim-level citation checks, and a break-it challenge that runs the real code in the browser | — | **Live** 2026-12-18: keeplearnin.github.io/governed-legal-agent |
 | Portfolio contract review: plan approval, batches, review queue with escalation, budgets, walls re-checked per batch, restart-safe checkpoints; code review fixed 7 issues (REVIEW.md 12–18) | — | **Live** 2026-12-18: keeplearnin.github.io/governed-legal-agent/#workflow |
-| M3. Threat model of the whole agent, with each threat mapped to a control and a test | 2 | Next. Start from the adversarial suite's table |
+| M3. Threat model of the whole agent, with each threat mapped to a control and a test | 2 | Next. Start from the adversarial suite's table and REVIEW.md |
 | M5. Interview portfolio: 12 stories, mocks, 30/60/90, org design, investment case | 4 | Yours; starts now |
+
+## Product roadmap: functional
+
+What a lawyer or a firm admin can do. "Built" runs today in the prototype and the live console;
+everything after it is the plan you would defend in an interview, in the order you would ship it.
+
+| Horizon | Capability | Who it is for | Why this order |
+|---|---|---|---|
+| **Built** | Cited answers over the firm's document system, with a leak stopped and every check shown | Associates | The core trust promise: nothing crosses a matter |
+| **Built** | Firm-authored skills: draft, test, eval gate, four-eyes publish, rollback | Knowledge lawyers, innovation teams | Extensibility without a release from us |
+| **Built** | Memory of approved preferences, scoped to user, matter or firm, with inspect and forget | Every user | Personalisation that never carries client facts |
+| **Built** | Portfolio contract review: plan approval, batches, review queue, escalation, budget, report | Transactional teams | The first long-running workflow; people decide every deviation |
+| **Built** | Break-it challenge and recorded console | Buyers, security reviewers | Trust earned by letting people attack it |
+| **Next (0–3 months)** | **Firm playbooks as data.** Each firm writes its own positions and fallback language, versioned and eval-gated like a skill | Knowledge lawyers | Today's 4 rules are code; every firm's playbook differs |
+| **Next** | **Suggested redlines.** Propose fallback clause text for each deviation; writing back to the document system needs the lawyer's confirmation of that exact edit | Transactional teams | Turns findings into work product; reuses the write-confirmation gate |
+| **Next** | **Review queue across matters.** Assignment, due dates, notifications, a partner view of open high-risk items | Supervising partners | Escalation exists per run; partners need one queue |
+| **Next** | **Admin console.** Connector and tool approvals, budgets per practice group, audit search and export | Firm IT, risk, GC | Everything is enforced already; admins need to see and tune it |
+| **Later (3–9 months)** | Due diligence over a data room: hundreds of contracts, issue lists by category, a disclosure-schedule draft | M&A teams | The same workflow engine at 10x the volume |
+| **Later** | More connectors: the major document systems, email, research databases, each behind the same gateway | Every firm | Breadth after the gateway's guarantees are proven on one |
+| **Later** | Litigation chronology: dated facts from depositions and emails, each claim checked against its source | Litigators | The claim check, applied to a new work product |
+| **Later** | Skill sharing between firms, signed and provenance-checked | The ecosystem | Only once signing and review are routine inside one firm |
+
+## Technical roadmap
+
+What has to change for the prototype's guarantees to hold in production, and in what order. Each
+row names the shortcut it replaces; most are already marked "in production" in the code itself.
+
+| Horizon | Work | Replaces today's | Risk it removes |
+|---|---|---|---|
+| **Next (0–3 months)** | **A real model behind the same gates.** Claude as planner, then the eval suite run on the scripted and the live planner side by side | `ScriptedPlanner` | Proves the controls hold when the model is the variable. Costs money: ask first |
+| **Next** | **Durable workflow execution.** Runs on a durable executor with idempotent steps, checkpoints kept server-side and sealed | JSON checkpoint trusted on load (REVIEW.md) | Tampered or lost run state |
+| **Next** | **Persisted matter index.** The ids the gateway has accepted per matter live in a store, invalidated when a document moves | In-process `_known_docs`, re-learned by listing after a restart | Extra calls after restart; stale ids |
+| **Next** | **Shared rate limits and budgets.** Per user, firm and practice group, priced from real token usage | In-memory counters and a token estimate | Limits that reset on restart or differ per node |
+| **Next** | **Tool-definition pins by notification.** `tools/list_changed` plus a TTL | Listing tools on every call | A round trip per call |
+| **Next** | **Model-based injection detection** alongside the regex | Regex heuristics | The known `obfuscated-injection` detection gap (prevention already holds) |
+| **Next** | **Entailment check for claims** on top of the lexical check | Word-overlap claim check | A paraphrase that keeps the words and flips the meaning |
+| **Later (3–9 months)** | Policy as data (Cedar or OPA), tunable by firm admins within platform limits | Rules in `policy.py` | Every policy change needs a deploy |
+| **Later** | Audit to WORM storage with the head hash anchored outside the platform | In-memory hash chain | Tampering by someone with database access |
+| **Later** | Token vault in a KMS; customer-managed keys per firm | In-memory `TokenVault` | Credential exposure; customers who require their own keys |
+| **Later** | Tracing: every gateway check as a span; SLOs on latency and refusal rates | The trace in `AgentResult` | Debugging at scale; spotting a broken connector early |
+| **Later** | Data residency and per-region tenancy | One in-memory directory | Firms that may not move data across borders |
+| **Later** | Signed skills and verified builds through vigilant-engine | Provenance recorded in the changelog | A tampered skill reaching production |
+| **Later** | Nightly evals on each firm's golden set, gated per firm | Evals at release time only | Silent drift when the model or a connector changes |
 
 ## How the six flagship scenarios map to the code
 
@@ -60,10 +104,11 @@ code and not in a prompt, and make a small change live while explaining it.
 
 ## Week 3: evaluation and AI-native engineering
 
-- **M4.** Trajectory evals that grade tool-call order and arguments, not only the answer. An
-  adversarial suite: injection variants, cross-matter probes, memory poisoning. Then one live run
-  with Claude as the planner, comparing the scripted and live pass rates. The live run costs
-  money; ask first.
+- **M4 is built** (trajectory evals; 17 attacks). Own it: explain each attack's control, and
+  why `obfuscated-injection` is detected late but still prevented. The live run with Claude as the
+  planner is still open; it costs money, so ask first.
+- Own the portfolio review (`workflow.py`): walk the state machine, and explain the 7 review
+  findings in REVIEW.md 12–18 as a story about long-running agents.
 - Write a one-page engineering operating model: how teams use coding agents with independent
   verification. vigilant-engine is your evidence: the spec is the contract, verification runs on
   the exact commit, and the release approver took no part in the run.
@@ -86,4 +131,6 @@ code and not in a prompt, and make a small change live while explaining it.
 | Build a secure MCP gateway for enterprise customers | PREP.md design 2; `gateway.py`; M2 |
 | Design user and org memory without leaking across legal matters | PREP.md design 3; `memory.py` |
 | Skill versioning, backward compatibility and rollback | `skills.py`; the hall-monitor re-approval on prompt change |
+| Design a long-running agent workflow with people in the loop | `workflow.py`; REVIEW.md 12–18; the #workflow tab |
+| What would you build next, and in what order? | The functional and technical roadmaps above |
 | Scale an agent platform while controlling inference cost | PREP.md rapid-fire; hall-monitor's effort and economy tier per agent |
