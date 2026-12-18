@@ -17,7 +17,8 @@ trade-offs.
 | M1. hall-monitor governs skills at run time; vigilant-engine delivers a new skill (contract review) | 3 | **Done** 2026-12-18 |
 | M2. Remote MCP: Streamable HTTP and OAuth 2.1 (PKCE, resource indicators, audience-bound tokens, scope checks, no token passthrough) | 1 | **Built** 2026-12-18 (see below) |
 | Code review of M0–M2: 9 issues found and fixed, each with a regression test ([docs/REVIEW.md](docs/REVIEW.md)) | — | **Done** 2026-12-18 |
-| M4. Trajectory evals and an adversarial suite (15 attacks, OWASP LLM Top 10) | 3 | **Built** 2026-12-18. The live-model run is still open: it costs money and needs your OK |
+| M4. Trajectory evals and an adversarial suite (17 attacks, OWASP LLM Top 10) | 3 | **Built** 2026-12-18. The live-model run is still open: it costs money and needs your OK |
+| Showcase: interactive console, claim-level citation checks, and a break-it challenge that runs the real code in the browser | — | **Live** 2026-12-18: keeplearnin.github.io/governed-legal-agent |
 | M3. Threat model of the whole agent, with each threat mapped to a control and a test | 2 | Next. Start from the adversarial suite's table |
 | M5. Interview portfolio: 12 stories, mocks, 30/60/90, org design, investment case | 4 | Yours; starts now |
 
