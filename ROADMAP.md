@@ -19,6 +19,7 @@ trade-offs.
 | Code review of M0–M2: 9 issues found and fixed, each with a regression test ([docs/REVIEW.md](docs/REVIEW.md)) | — | **Done** 2026-12-18 |
 | M4. Trajectory evals and an adversarial suite (17 attacks, OWASP LLM Top 10) | 3 | **Built** 2026-12-18. The live-model run is still open: it costs money and needs your OK |
 | Showcase: interactive console, claim-level citation checks, and a break-it challenge that runs the real code in the browser | — | **Live** 2026-12-18: keeplearnin.github.io/governed-legal-agent |
+| Portfolio contract review: plan approval, batches, review queue with escalation, budgets, walls re-checked per batch, restart-safe checkpoints; code review fixed 7 issues (REVIEW.md 12–18) | — | **Live** 2026-12-18: keeplearnin.github.io/governed-legal-agent/#workflow |
 | M3. Threat model of the whole agent, with each threat mapped to a control and a test | 2 | Next. Start from the adversarial suite's table |
 | M5. Interview portfolio: 12 stories, mocks, 30/60/90, org design, investment case | 4 | Yours; starts now |
 
