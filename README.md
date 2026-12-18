@@ -2,6 +2,10 @@
 
 | File | What it is |
 |---|---|
+| [OVERVIEW.md](OVERVIEW.md) | **Plain-language project overview for recruiters and hiring teams** |
+| [ROADMAP.md](ROADMAP.md) | The 4-week prep plan, milestones and status |
+| [WEEK1.md](WEEK1.md) | Week 1 workbook: trace questions with answers, break-it exercises, OAuth, mock designs |
+| [docs/architecture.svg](docs/architecture.svg) | The architecture diagram (PNG for slides: docs/architecture.png) |
 | [HR_SCREEN.md](HR_SCREEN.md) | Recruiter screen prep: logistics, comp strategy, likely questions, TR values, questions to ask |
 | [PREP.md](PREP.md) | The prep guide: the role decoded, product timeline (sourced), 4 system-design drills, rapid-fire answers, leadership positions, questions to ask, 30/60/90 plan, demo talk track, one-week schedule |
 | [STORIES.md](STORIES.md) | Template for 12 STAR stories, each mapped to a line in the job description |
@@ -11,14 +15,25 @@
 
 This is a small, dependency-free Python version of the **adaptability layer** of a legal AI agent. It has customer skills, MCP integrations, and user/org/matter memory, and all three share **one permission model, one audit log and one eval gate**.
 
+![Architecture](docs/architecture.svg)
+
 ```bash
 cd prototype
 python3 demo.py                                  # narrated 9-scene walkthrough (offline, deterministic)
-python3 -m unittest discover -s tests -v         # 32 tests
+python3 -m unittest discover -s tests -v         # 49 tests without extras (10 more skipped)
+COUNSEL_TRANSPORT=http python3 -m unittest discover -s tests   # the same suite over Streamable HTTP + OAuth 2.1
 python3 demo.py --live                           # optional: Claude as the planner (pip install anthropic; ant auth login)
 ```
 
-### Architecture
+### Connected to hall-monitor and vigilant-engine (optional extras)
+
+```bash
+uv venv .venv && uv pip install -r requirements-integrations.txt   # see that file for vigilant-engine
+.venv/bin/python demo_integrations.py            # Act 1: vigilant-engine delivers a skill. Act 2: hall-monitor governs one
+.venv/bin/python -m unittest discover -s tests   # all 59 tests
+```
+
+### Architecture (text version)
 
 ```
             ┌───────────────────────── Agent (agent.py) ─────────────────────────┐
@@ -61,8 +76,8 @@ python3 demo.py --live                           # optional: Claude as the plann
 | Prototype | Production |
 |---|---|
 | In-memory stores | Postgres with row-level tenant isolation; per-tenant keys (BYOK for large firms) |
-| Static tokens in `TokenVault` | OAuth 2.1 per user per connector, tokens audience-bound to the MCP server, KMS-encrypted, refresh and revocation |
-| stdio MCP to a local mock | Streamable HTTP to remote servers; mutual TLS; egress allow-list; per-connector circuit breakers and SLOs |
+| OAuth 2.1 with a mock IdP (HMAC-signed tokens); static tokens over stdio | The firm's IdP with JWKS-verified asymmetric tokens, KMS-encrypted vault, revocation, step-up consent |
+| stdio, or Streamable HTTP on loopback | Remote servers over TLS; egress allow-list; per-connector circuit breakers and SLOs |
 | Re-list tools on every call for hash checks | `notifications/tools/list_changed` plus a TTL cache; re-approval workflow in the admin console |
 | Regex injection flags | Classifier plus provenance tagging; the action layer stays the hard guarantee |
 | Lexical memory recall | Embedding search inside tenant/matter partitions; recall-precision metrics; legal-hold export |
