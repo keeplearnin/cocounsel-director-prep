@@ -90,6 +90,8 @@ def build_world(*, planner=None, connect_docvault: bool = True, approve_tools: b
     d.add_matter(Matter("M-001", ORG, "Acme v. Globex", screened={"dan"}))
     # confidential M&A matter: restricted to its deal team
     d.add_matter(Matter("M-002", ORG, "Initech", restricted=True, members={"carol"}))
+    # Acme's commercial contracts (used by the contract-review skill)
+    d.add_matter(Matter("M-003", ORG, "Acme"))
 
     audit = AuditLog()
     policy = PolicyEngine(d, audit)

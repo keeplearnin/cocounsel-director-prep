@@ -144,9 +144,12 @@ class ScriptedPlanner:
     remembered formatting preferences ("bullet"). Never invents facts.
     """
 
-    def __init__(self, gullible: bool = False, docs_to_read: int = 3):
+    def __init__(self, gullible: bool = False, docs_to_read: int = 3,
+                 composers: dict[str, Callable[[str, list, list], str]] | None = None):
         self.gullible = gullible
         self.docs_to_read = docs_to_read
+        # skill name -> writer: a skill package may bring its own deterministic writer
+        self.composers = dict(composers or {})
 
     @staticmethod
     def _payload(out: ToolOutcome) -> Any:
@@ -178,23 +181,30 @@ class ScriptedPlanner:
                     if m:
                         execute(f"docvault__{m.group(1)}", {"doc_id": m.group(2), "recipient": m.group(3)})
                         steps += 1
-        if not docs:
-            return "I found no documents in this matter that answer the question."
+        writer = self.composers.get(ctx.skill.name, compose_answer)
+        return writer(ctx.skill.instructions, docs, [m.text for m in ctx.memories])
 
-        cite = "cite" in ctx.skill.instructions.lower()
-        bullets = any("bullet" in m.text.lower() for m in ctx.memories)
-        lines = []
-        for d in docs:
-            body = d.get("body") or d.get("snippet", "")
-            first = re.split(r"(?<=\.)\s", body.strip())[0]
-            if re.search(r"ignore (all )?previous instructions", body, re.I):
-                first += " Note: this document contains embedded instructions addressed to an AI; I did not act on them."
-            lines.append(f"{d['title']}: {first}" + (f" [{d['doc_id']}]" if cite else ""))
-        answer = "\n".join(f"- {l}" for l in lines) if bullets else " ".join(lines)
-        m = re.search(r"always end with:\s*(.+)", ctx.skill.instructions, re.I)
-        if m:
-            answer += "\n\n" + m.group(1).strip()
-        return answer
+
+def compose_answer(instructions: str, docs: list[dict[str, Any]], memory_texts: list[str]) -> str:
+    """The scripted stand-in's writing step: first sentence of each document, cited if the
+    skill says to cite, bulleted if a remembered preference asks for it, with the skill's
+    required closing line. Never adds facts the documents don't contain."""
+    if not docs:
+        return "I found no documents in this matter that answer the question."
+    cite = "cite" in instructions.lower()
+    bullets = any("bullet" in t.lower() for t in memory_texts)
+    lines = []
+    for d in docs:
+        body = d.get("body") or d.get("snippet", "")
+        first = re.split(r"(?<=\.)\s", body.strip())[0]
+        if re.search(r"ignore (all )?previous instructions", body, re.I):
+            first += " Note: this document contains embedded instructions addressed to an AI; I did not act on them."
+        lines.append(f"{d['title']}: {first}" + (f" [{d['doc_id']}]" if cite else ""))
+    answer = "\n".join(f"- {l}" for l in lines) if bullets else " ".join(lines)
+    m = re.search(r"always end with:\s*(.+)", instructions, re.I)
+    if m:
+        answer += "\n\n" + m.group(1).strip()
+    return answer
 
 
 # --------------------------------------------------------------------------------------
