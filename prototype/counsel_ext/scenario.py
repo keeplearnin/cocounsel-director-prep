@@ -1,6 +1,7 @@
 """A small fictional law firm wired end to end. Shared by demo.py and the tests."""
 from __future__ import annotations
 
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,12 +71,20 @@ class World:
     def user(self, uid: str) -> Principal:
         return self.directory.users[uid]
 
+    remote: object | None = None          # RemoteDocVault when transport="http"
+
     def close(self) -> None:
         self.gateway.shutdown()
+        if self.remote is not None:
+            self.remote.close()
 
 
 def build_world(*, planner=None, connect_docvault: bool = True, approve_tools: bool = True,
-                now=None) -> World:
+                now=None, transport: str | None = None) -> World:
+    """transport: "stdio" (default) or "http" (Streamable HTTP + OAuth 2.1). The
+    COUNSEL_TRANSPORT environment variable sets the default, so the whole suite can run
+    over either one."""
+    transport = transport or os.environ.get("COUNSEL_TRANSPORT", "stdio")
     d = Directory()
     for p in [
         Principal("alice", ORG, frozenset({Role.MEMBER}), frozenset({"litigation"})),
@@ -111,13 +120,18 @@ def build_world(*, planner=None, connect_docvault: bool = True, approve_tools: b
 
     if connect_docvault:
         carol = d.users["carol"]
-        gateway.install_connector(carol, "docvault", [sys.executable, str(SERVER)])
+        if transport == "http":
+            from .remote import connect
+            world.remote = connect(gateway, vault, d.users)     # each user's OAuth consent
+        else:
+            gateway.install_connector(carol, "docvault", [sys.executable, str(SERVER)])
         if approve_tools:
             gateway.approve_tool(carol, "docvault", "search_documents", risk="read")
             gateway.approve_tool(carol, "docvault", "get_document", risk="read")
             # share_document deliberately NOT approved
-        for uid in ("alice", "bob", "carol", "dan"):
-            vault.store(d.users[uid], "docvault", f"tok-{uid}")   # users' delegated OAuth consent
+        if transport != "http":
+            for uid in ("alice", "bob", "carol", "dan"):
+                vault.store(d.users[uid], "docvault", f"tok-{uid}")   # static stand-ins for OAuth
     return world
 
 

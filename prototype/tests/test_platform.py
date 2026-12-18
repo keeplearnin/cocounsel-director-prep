@@ -178,7 +178,13 @@ class GatewayTests(WorldCase):
         tools = SKILL_TOOLS | {"docvault.share_document"}
         args = {"doc_id": "D-101", "recipient": "client@acme.example"}
         self.assertIn("confirmation", self.call("docvault__share_document", args, tools=tools).error)
-        self.assertTrue(self.call("docvault__share_document", args, tools=tools, confirmed=True).ok)
+        confirmed = self.call("docvault__share_document", args, tools=tools, confirmed=True)
+        if self.w.remote is None:
+            self.assertTrue(confirmed.ok)
+        else:
+            # Over OAuth, a third layer: alice consented to docs:read only, so DocVault itself
+            # refuses the share even though she confirmed it in the gateway.
+            self.assertIn("insufficient_scope", confirmed.error)
 
     def test_matter_argument_must_match_active_matter(self):
         out = self.call("docvault__search_documents", {"query": "Globex", "matter_id": "M-002"})

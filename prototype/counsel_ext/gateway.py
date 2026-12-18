@@ -22,7 +22,7 @@ import re
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 from .audit import AuditLog, digest
 from .mcp_client import MCPError, StdioMCPClient
@@ -69,10 +69,11 @@ class Connector:
     connector_id: str
     org_id: str
     command: list[str]
-    client: StdioMCPClient
+    client: Any                        # StdioMCPClient or HttpMCPClient: same interface
     definitions: dict[str, dict[str, Any]] = field(default_factory=dict)
     approvals: dict[str, ToolApproval] = field(default_factory=dict)
     enabled: bool = True
+    factory: Callable[[dict[str, str] | None], Any] | None = None   # remote transport
 
 
 @dataclass
@@ -110,11 +111,14 @@ class Gateway:
         self._calls: dict[tuple[str, str], deque[float]] = defaultdict(deque)
 
     # ---- admin ---------------------------------------------------------------
-    def install_connector(self, admin: Principal, connector_id: str, command: list[str],
-                          env: dict[str, str] | None = None) -> Connector:
+    def install_connector(self, admin: Principal, connector_id: str, command: list[str] | None = None,
+                          env: dict[str, str] | None = None, *,
+                          factory: Callable[[dict[str, str] | None], Any] | None = None) -> Connector:
+        """Local server: `command` (stdio). Remote server: `factory(env)` returns a started
+        client (Streamable HTTP + OAuth). Every check below is the same for both."""
         self.policy.require(admin, "connector.install", f"connector:{connector_id}")
-        client = StdioMCPClient(command, env=env).start()
-        conn = Connector(connector_id, admin.org_id, command, client)
+        client = factory(env) if factory else StdioMCPClient(command or [], env=env).start()
+        conn = Connector(connector_id, admin.org_id, command or [], client, factory=factory)
         conn.definitions = {t["name"]: t for t in client.list_tools()}
         self.connectors[(admin.org_id, connector_id)] = conn
         self.audit.record(org_id=admin.org_id, actor=admin.user_id, action="connector.installed",
@@ -133,7 +137,7 @@ class Gateway:
         """Simulates the vendor shipping a new server build (definitions may change)."""
         conn = self._conn(org_id, connector_id)
         conn.client.close()
-        conn.client = StdioMCPClient(conn.command, env=env).start()
+        conn.client = conn.factory(env) if conn.factory else StdioMCPClient(conn.command, env=env).start()
 
     def enabled_tools(self, org_id: str) -> set[str]:
         return {qualified(c.connector_id, t) for (o, _), c in self.connectors.items()
