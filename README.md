@@ -20,8 +20,9 @@ This is a small, dependency-free Python version of the **adaptability layer** of
 ```bash
 cd prototype
 python3 demo.py                                  # narrated 9-scene walkthrough (offline, deterministic)
-python3 -m unittest discover -s tests -v         # 64 tests without extras (10 more skipped)
+python3 -m unittest discover -s tests -v         # 68 tests without extras (10 more skipped)
 python3 redteam.py -v                            # adversarial suite: 15 attacks, prevented vs detected
+python3 site_export.py                           # re-record the console in site/ (public copy: keeplearnin.github.io/governed-legal-agent)
 COUNSEL_TRANSPORT=http python3 -m unittest discover -s tests   # the same suite over Streamable HTTP + OAuth 2.1
 python3 demo.py --live                           # optional: Claude as the planner (pip install anthropic; ant auth login)
 ```
@@ -31,7 +32,7 @@ python3 demo.py --live                           # optional: Claude as the plann
 ```bash
 uv venv .venv && uv pip install -r requirements-integrations.txt   # see that file for vigilant-engine
 .venv/bin/python demo_integrations.py            # Act 1: vigilant-engine delivers a skill. Act 2: hall-monitor governs one
-.venv/bin/python -m unittest discover -s tests   # all 74 tests
+.venv/bin/python -m unittest discover -s tests   # all 78 tests
 ```
 
 ### Architecture (text version)
