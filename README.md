@@ -6,6 +6,8 @@
 | [ROADMAP.md](ROADMAP.md) | The 4-week prep plan, milestones and status |
 | [WEEK1.md](WEEK1.md) | Week 1 workbook: trace questions with answers, break-it exercises, OAuth, mock designs |
 | [docs/architecture.svg](docs/architecture.svg) | The architecture diagram (PNG for slides: docs/architecture.png) |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Functional and technical architecture |
+| [docs/PRODUCTION.md](docs/PRODUCTION.md) | What is built toward a real deployment, and what is not |
 | [HR_SCREEN.md](HR_SCREEN.md) | Recruiter screen prep: logistics, comp strategy, likely questions, TR values, questions to ask |
 | [PREP.md](PREP.md) | The prep guide: the role decoded, product timeline (sourced), 4 system-design drills, rapid-fire answers, leadership positions, questions to ask, 30/60/90 plan, demo talk track, one-week schedule |
 | [STORIES.md](STORIES.md) | Template for 12 STAR stories, each mapped to a line in the job description |
@@ -20,7 +22,7 @@ This is a small, dependency-free Python version of the **adaptability layer** of
 ```bash
 cd prototype
 python3 demo.py                                  # narrated 9-scene walkthrough (offline, deterministic)
-python3 -m unittest discover -s tests -v         # 128 tests without extras (10 more skipped)
+python3 -m unittest discover -s tests -v         # 151 tests without extras (10 more skipped)
 python3 redteam.py -v                            # adversarial suite: 17 attacks, prevented vs detected
 python3 site_export.py                           # re-record the console in site/ (public copy: keeplearnin.github.io/governed-legal-agent)
 COUNSEL_TRANSPORT=http python3 -m unittest discover -s tests   # the same suite over Streamable HTTP + OAuth 2.1
@@ -32,7 +34,7 @@ python3 demo.py --live                           # optional: Claude as the plann
 ```bash
 uv venv .venv && uv pip install -r requirements-integrations.txt   # see that file for vigilant-engine
 .venv/bin/python demo_integrations.py            # Act 1: vigilant-engine delivers a skill. Act 2: hall-monitor governs one
-.venv/bin/python -m unittest discover -s tests   # all 138 tests
+.venv/bin/python -m unittest discover -s tests   # all 161 tests
 ```
 
 ### Architecture (text version)

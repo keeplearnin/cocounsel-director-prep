@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from .audit import AuditLog, digest
+from .killswitch import KillSwitch
 from .mcp_client import MCPError, StdioMCPClient
 from .policy import PolicyEngine
 from .tenancy import NO_ACCESS, Principal
@@ -148,6 +149,7 @@ class Gateway:
         self.calls_per_minute = calls_per_minute
         self.connectors: dict[tuple[str, str], Connector] = {}
         self._calls: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+        self.kill_switch = KillSwitch(policy)      # always on; the first check of every call
 
     # ---- admin ---------------------------------------------------------------
     def install_connector(self, admin: Principal, connector_id: str, command: list[str] | None = None,
@@ -200,10 +202,9 @@ class Gateway:
 
     # ---- the call path -------------------------------------------------------
     def call(self, p: Principal, *, skill_key: str, skill_tools: frozenset[str], matter_id: str,
-             tool_name: str, args: dict[str, Any], user_confirmed: bool = False,
-             confirm: Confirm | None = None) -> ToolOutcome:
-        """`user_confirmed` asserts the user approved this exact call; `confirm` asks per call.
-        Write tools need one of them; a confirmation never carries over to another call."""
+             tool_name: str, args: dict[str, Any], confirm: Confirm | None = None) -> ToolOutcome:
+        """Write tools need `confirm` (see `approve_exactly`). A confirmation never carries
+        over to another call — there is no boolean bypass."""
         qname = from_model_name(tool_name) if "__" in tool_name else tool_name
         cid, _, tool = qname.partition(".")
 
@@ -222,6 +223,12 @@ class Gateway:
             said = public or reason
             return ToolOutcome(False, f"Tool call denied by policy: {said}", error=said, checks=checks,
                                denied_by=check)
+
+        stop = self.kill_switch.status(p.org_id)
+        if stop is not None:
+            return deny("kill switch", f"firm-wide stop by {stop.engaged_by}: {stop.reason}",
+                        public="firm-wide stop is engaged; tool use is paused")
+        passed("kill switch", "not engaged")
 
         conn = self.connectors.get((p.org_id, cid))
         if conn is None or not conn.enabled:
@@ -269,7 +276,7 @@ class Gateway:
         if isinstance(doc_id, str) and doc_id:
             passed("matter-bound document", f"the firm's records file {doc_id} under {matter_id}")
         if approval.risk == "write":
-            if not (user_confirmed or (confirm is not None and confirm(qname, args))):
+            if confirm is None or not confirm(qname, args):
                 return deny("user confirmation", "write action requires the user's confirmation of this exact call")
             passed("user confirmation", "the user approved this exact call")
         if not self._rate_ok(p):

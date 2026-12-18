@@ -21,6 +21,7 @@ trade-offs.
 | M4. Trajectory evals and an adversarial suite (17 attacks, OWASP LLM Top 10) | 3 | **Built** 2026-12-18. The live-model run is still open: it costs money and needs your OK |
 | Showcase: interactive console, claim-level citation checks, and a break-it challenge that runs the real code in the browser | — | **Live** 2026-12-18: keeplearnin.github.io/governed-legal-agent |
 | Portfolio contract review: plan approval, batches, review queue with escalation, budgets, walls re-checked per batch, restart-safe checkpoints; code review fixed 7 issues (REVIEW.md 12–18) | — | **Live** 2026-12-18: keeplearnin.github.io/governed-legal-agent/#workflow |
+| Production foundation: confirm-only writes, per-firm kill switch, sealed and versioned checkpoints, identity sync that removes leavers, CI on every transport; the follow-up review fixed 8 issues (REVIEW.md 26–33) | — | **Done** 2026-12-18 |
 | M3. Threat model of the whole agent, with each threat mapped to a control and a test | 2 | Next. Start from the adversarial suite's table and REVIEW.md |
 | M5. Interview portfolio: 12 stories, mocks, 30/60/90, org design, investment case | 4 | Yours; starts now |
 
@@ -53,8 +54,8 @@ row names the shortcut it replaces; most are already marked "in production" in t
 | Horizon | Work | Replaces today's | Risk it removes |
 |---|---|---|---|
 | **Next (0–3 months)** | **A real model behind the same gates.** Claude as planner, then the eval suite run on the scripted and the live planner side by side | `ScriptedPlanner` | Proves the controls hold when the model is the variable. Costs money: ask first |
-| **Next** | **Durable workflow execution.** Runs on a durable executor with idempotent steps, checkpoints kept server-side and sealed | JSON checkpoint trusted on load (REVIEW.md) | Tampered or lost run state |
-| **Next** | **Persisted matter index.** The ids the gateway has accepted per matter live in a store, invalidated when a document moves | In-process `_known_docs`, re-learned by listing after a restart | Extra calls after restart; stale ids |
+| **Next** | **Durable workflow execution.** Runs on a durable executor with idempotent steps, in a database with compare-and-swap | Sealed, versioned checkpoint files; the revision check is not atomic across processes | Two workers advancing one run |
+| **Next** | **Real identity and document systems.** The sync runs against a firm's IdP and matter database, with a threshold on removals; the kill switch and directory move to a store every gateway node reads | `apply_identity` on fixture data; firm records and stops held in one process | A partial export removing real users; a stop that reaches only one node |
 | **Next** | **Shared rate limits and budgets.** Per user, firm and practice group, priced from real token usage | In-memory counters and a token estimate | Limits that reset on restart or differ per node |
 | **Next** | **Tool-definition pins by notification.** `tools/list_changed` plus a TTL | Listing tools on every call | A round trip per call |
 | **Next** | **Model-based injection detection** alongside the regex | Regex heuristics | The known `obfuscated-injection` detection gap (prevention already holds) |
